@@ -24,6 +24,27 @@ export const applicationWithDetailsSchema = z.custom<typeof applications.$inferS
 }>();
 
 export const api = {
+  resume: {
+    extract: {
+      method: 'POST' as const,
+      path: '/api/resume/extract' as const,
+      input: z.object({
+        text: z.string().min(1),
+      }),
+      responses: {
+        200: z.object({ skills: z.array(z.string()) }),
+        400: errorSchemas.validation,
+      }
+    },
+    extractFile: {
+      method: 'POST' as const,
+      path: '/api/resume/extract-file' as const,
+      responses: {
+        200: z.object({ skills: z.array(z.string()) }),
+        400: errorSchemas.validation,
+      }
+    }
+  },
   auth: {
     register: {
       method: 'POST' as const,

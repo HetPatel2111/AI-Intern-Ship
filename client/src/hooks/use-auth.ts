@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api, type InsertUser, type LoginInput, type User } from "@shared/schema";
+import { type LoginInput, type User } from "@shared/schema";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useLocation } from "wouter";
@@ -32,6 +32,7 @@ export const companyRegistrationSchema = z.object({
 
 export type StudentRegInput = z.infer<typeof studentRegistrationSchema>;
 export type CompanyRegInput = z.infer<typeof companyRegistrationSchema>;
+type ResumeExtractResponse = { skills: string[] };
 
 export function useAuth() {
   const queryClient = useQueryClient();
@@ -42,8 +43,13 @@ export function useAuth() {
     queryKey: ["/api/auth/me"],
     queryFn: async () => {
       try {
-        const res = await apiRequest("GET", "/api/auth/me");
+        const res = await fetch("/api/auth/me", {
+          credentials: "include",
+        });
         if (res.status === 401) return null;
+        if (!res.ok) return null;
+        const contentType = res.headers.get("content-type") || "";
+        if (!contentType.includes("application/json")) return null;
         return res.json();
       } catch (err) {
         return null;
@@ -84,6 +90,39 @@ export function useAuth() {
     },
   });
 
+  const extractResumeSkillsMutation = useMutation({
+    mutationFn: async (file: File) => {
+      const extension = file.name.split(".").pop()?.toLowerCase() || "";
+      if (!["pdf", "txt", "md"].includes(extension)) {
+        throw new Error("Upload a PDF or TXT resume.");
+      }
+
+      const formData = new FormData();
+      formData.append("resume", file);
+      const res = await fetch("/api/resume/extract-file", {
+        method: "POST",
+        body: formData,
+        credentials: "include",
+      });
+      if (!res.ok) {
+        const message = (await res.text()) || "Resume parsing failed";
+        throw new Error(message);
+      }
+      const contentType = res.headers.get("content-type") || "";
+      if (!contentType.includes("application/json")) {
+        throw new Error("Unexpected server response. Restart server and try again.");
+      }
+      const payload: ResumeExtractResponse = await res.json();
+      if (!payload.skills.length) {
+        throw new Error("No clear technical skills found in this resume.");
+      }
+      return payload.skills;
+    },
+    onError: (error: Error) => {
+      toast({ title: "Resume parsing failed", description: error.message, variant: "destructive" });
+    },
+  });
+
   const logoutMutation = useMutation({
     mutationFn: async () => {
       await apiRequest("POST", "/api/auth/logout");
@@ -102,8 +141,12 @@ export function useAuth() {
     login: loginMutation.mutate,
     isLoggingIn: loginMutation.isPending,
     register: registerMutation.mutate,
+    extractResumeSkills: extractResumeSkillsMutation.mutateAsync,
     isRegistering: registerMutation.isPending,
+    isExtractingResumeSkills: extractResumeSkillsMutation.isPending,
     logout: logoutMutation.mutate,
     isLoggingOut: logoutMutation.isPending,
   };
 }
+
+

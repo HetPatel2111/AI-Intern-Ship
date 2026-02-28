@@ -5,8 +5,236 @@ import { api } from "@shared/routes";
 import { z } from "zod";
 import session from "express-session";
 import createMemoryStore from "memorystore";
+import multer from "multer";
+import { PDFParse } from "pdf-parse";
 
 const MemoryStore = createMemoryStore(session);
+const resumeUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+});
+type SkillPattern = { skill: string; aliases: string[] };
+const SKILL_PATTERNS: SkillPattern[] = [
+  { skill: "JavaScript", aliases: ["javascript", "js"] },
+  { skill: "TypeScript", aliases: ["typescript", "ts"] },
+  { skill: "React", aliases: ["react", "react.js", "reactjs"] },
+  { skill: "Next.js", aliases: ["next.js", "nextjs"] },
+  { skill: "Vue", aliases: ["vue", "vue.js", "vuejs"] },
+  { skill: "Angular", aliases: ["angular"] },
+  { skill: "Node.js", aliases: ["node.js", "nodejs"] },
+  { skill: "Express", aliases: ["express", "express.js"] },
+  { skill: "Python", aliases: ["python"] },
+  { skill: "Django", aliases: ["django"] },
+  { skill: "Flask", aliases: ["flask"] },
+  { skill: "FastAPI", aliases: ["fastapi"] },
+  { skill: "Java", aliases: ["java"] },
+  { skill: "Spring Boot", aliases: ["spring boot", "springboot"] },
+  { skill: "C++", aliases: ["c++", "cpp"] },
+  { skill: "C#", aliases: ["c#", "csharp", ".net", "dotnet"] },
+  { skill: "Go", aliases: ["golang", "go"] },
+  { skill: "Rust", aliases: ["rust"] },
+  { skill: "SQL", aliases: ["sql"] },
+  { skill: "PostgreSQL", aliases: ["postgresql", "postgres"] },
+  { skill: "MySQL", aliases: ["mysql"] },
+  { skill: "MongoDB", aliases: ["mongodb", "mongo"] },
+  { skill: "Redis", aliases: ["redis"] },
+  { skill: "HTML", aliases: ["html", "html5"] },
+  { skill: "CSS", aliases: ["css", "css3"] },
+  { skill: "Tailwind CSS", aliases: ["tailwind", "tailwindcss"] },
+  { skill: "Bootstrap", aliases: ["bootstrap"] },
+  { skill: "Git", aliases: ["git"] },
+  { skill: "GitHub", aliases: ["github"] },
+  { skill: "Docker", aliases: ["docker"] },
+  { skill: "Kubernetes", aliases: ["kubernetes", "k8s"] },
+  { skill: "AWS", aliases: ["aws", "amazon web services"] },
+  { skill: "Azure", aliases: ["azure"] },
+  { skill: "GCP", aliases: ["gcp", "google cloud"] },
+  { skill: "REST API", aliases: ["rest api", "restful api"] },
+  { skill: "GraphQL", aliases: ["graphql"] },
+  { skill: "Jest", aliases: ["jest"] },
+  { skill: "Cypress", aliases: ["cypress"] },
+  { skill: "Playwright", aliases: ["playwright"] },
+  { skill: "Selenium", aliases: ["selenium"] },
+  { skill: "Pandas", aliases: ["pandas"] },
+  { skill: "NumPy", aliases: ["numpy"] },
+  { skill: "Scikit-learn", aliases: ["scikit-learn", "sklearn"] },
+  { skill: "TensorFlow", aliases: ["tensorflow"] },
+  { skill: "PyTorch", aliases: ["pytorch"] },
+  { skill: "Machine Learning", aliases: ["machine learning", "ml"] },
+  { skill: "NLP", aliases: ["nlp", "natural language processing"] },
+  { skill: "Power BI", aliases: ["power bi", "powerbi"] },
+  { skill: "Tableau", aliases: ["tableau"] },
+  { skill: "Figma", aliases: ["figma"] },
+];
+
+const TECH_SKILL_HINTS = [
+  "js", "javascript", "typescript", "react", "next", "vue", "angular",
+  "node", "express", "python", "java", "kotlin", "swift", "go", "golang",
+  "rust", "c++", "cpp", "c#", "dotnet", ".net", "php", "ruby", "rails",
+  "sql", "nosql", "postgres", "postgresql", "mysql", "mongodb", "redis",
+  "sqlite", "oracle", "firebase", "supabase", "prisma", "drizzle",
+  "docker", "kubernetes", "k8s", "aws", "azure", "gcp", "linux", "git",
+  "github", "gitlab", "bitbucket", "jenkins", "ci/cd", "terraform",
+  "ansible", "nginx", "graphql", "rest", "api", "microservices",
+  "html", "css", "tailwind", "bootstrap", "sass", "webpack", "vite",
+  "jest", "cypress", "playwright", "selenium", "pytest", "junit",
+  "pandas", "numpy", "scikit", "sklearn", "tensorflow", "pytorch",
+  "nlp", "machine learning", "ml", "ai", "llm", "langchain", "power bi", "tableau"
+];
+
+const NON_SKILL_TOKENS = new Set([
+  "internship",
+  "internships",
+  "interenship",
+  "interen ship",
+  "date",
+  "dates",
+  "dob",
+  "birth date",
+  "joining date",
+  "education",
+  "experience",
+  "editing",
+  "x",
+  "xi",
+  "xii",
+]);
+
+function escapeRegExp(input: string): string {
+  return input.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function countMatches(text: string, term: string): number {
+  const pattern = new RegExp(`(^|[^a-z0-9+#.])${escapeRegExp(term)}([^a-z0-9+#.]|$)`, "gi");
+  return text.match(pattern)?.length || 0;
+}
+
+function toTitleLikeSkill(input: string): string {
+  return input
+    .split(/\s+/)
+    .map((word) => {
+      if (!word) return word;
+      if (word.length <= 3 && /^[a-z]+$/i.test(word)) return word.toUpperCase();
+      return word[0].toUpperCase() + word.slice(1).toLowerCase();
+    })
+    .join(" ");
+}
+
+function normalizeSkillToken(input: string): string {
+  return input
+    .replace(/\([^)]*\)/g, " ") // remove bracketed notes like "(basic)"
+    .replace(/^[^a-z0-9+#.]+|[^a-z0-9+#.]+$/gi, "")
+    .replace(/[^a-z0-9+#.\s-]/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function isDateLikeToken(token: string): boolean {
+  const value = token.toLowerCase().trim();
+  if (!value) return false;
+
+  // Numeric formats: 12/10/2025, 2025-10-12, 12.10.2025
+  if (/^\d{1,4}[\/.-]\d{1,2}([\/.-]\d{1,4})?$/.test(value)) return true;
+
+  // Contains year-like number with separators/text
+  if (/\b(19|20)\d{2}\b/.test(value) && /[\/.-]|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b/.test(value)) {
+    return true;
+  }
+
+  // Month-name based dates: jan 2024, march 12, 2025
+  if (/\b(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\b/.test(value)) {
+    if (/\b\d{1,2}(st|nd|rd|th)?\b/.test(value) || /\b(19|20)\d{2}\b/.test(value)) return true;
+  }
+
+  return false;
+}
+
+function getSkillsFocusedText(text: string): string {
+  const lines = text.split(/\r?\n/);
+  const start = lines.findIndex((line) => /(skills|technical skills|technologies|tech stack)/i.test(line));
+  if (start === -1) return "";
+  return lines.slice(start, start + 20).join("\n").toLowerCase();
+}
+
+function looksLikeTechSkill(token: string): boolean {
+  const normalized = token.toLowerCase().trim();
+  if (!normalized) return false;
+  if (NON_SKILL_TOKENS.has(normalized)) return false;
+  if (isDateLikeToken(normalized)) return false;
+  if (/^[ivxlcdm]+$/i.test(normalized)) return false; // roman numerals like XII
+
+  // reject obvious soft-skill / generic tokens
+  if (/(communication|leadership|teamwork|problem solving|adaptability|hardworking|quick learner)/i.test(normalized)) {
+    return false;
+  }
+
+  if (TECH_SKILL_HINTS.some((hint) => normalized.includes(hint))) return true;
+  return false;
+}
+
+function canonicalizeSkillToken(token: string): string {
+  const normalized = token.toLowerCase().trim();
+  for (const { skill, aliases } of SKILL_PATTERNS) {
+    if (aliases.some((alias) => alias.toLowerCase() === normalized)) return skill;
+  }
+  return toTitleLikeSkill(token);
+}
+
+function extractRawSectionSkills(text: string): string[] {
+  const section = getSkillsFocusedText(text);
+  if (!section) return [];
+
+  const splitTokens = section
+    .replace(/\r?\n/g, ",")
+    .split(/[|,;/•·]/g)
+    .map((token) => token.trim().toLowerCase())
+    .map(normalizeSkillToken)
+    .map((token) => token.replace(/^[\-\s]+|[\-\s]+$/g, ""))
+    .map((token) => token.replace(/\s+/g, " "))
+    .filter(Boolean);
+
+  const filtered = splitTokens.filter((token) => {
+    if (token.length < 2 || token.length > 40) return false;
+    if (/^(skills|technical skills|technologies|tech stack|tools|languages)$/i.test(token)) return false;
+    if (!/[a-z0-9]/i.test(token)) return false;
+    if (!looksLikeTechSkill(token)) return false;
+    return true;
+  });
+
+  return Array.from(new Set(filtered.map(canonicalizeSkillToken)));
+}
+
+function extractSkillsFromText(text: string): string[] {
+  if (!text || !text.trim()) return [];
+
+  const normalized = text.toLowerCase();
+  const asciiLikeChars = normalized.match(/[a-z0-9\s.,;:()\-_/+#@]/g)?.length || 0;
+  const printableRatio = asciiLikeChars / normalized.length;
+  if (printableRatio < 0.55) return [];
+
+  const skillsSection = getSkillsFocusedText(text);
+  const scored: Array<{ skill: string; score: number }> = [];
+
+  for (const { skill, aliases } of SKILL_PATTERNS) {
+    let score = 0;
+    for (const alias of aliases) {
+      score += countMatches(normalized, alias);
+      if (skillsSection) score += countMatches(skillsSection, alias) * 2;
+    }
+    if (score > 0) {
+      scored.push({ skill, score });
+    }
+  }
+
+  const matchedSkills = scored
+    .sort((a, b) => b.score - a.score || a.skill.localeCompare(b.skill))
+    .map((item) => item.skill);
+
+  // Merge dictionary-based matches with explicit skills section tokens
+  // to avoid dropping skills that are not in SKILL_PATTERNS.
+  const sectionSkills = extractRawSectionSkills(text);
+  return Array.from(new Set([...matchedSkills, ...sectionSkills])).slice(0, 50);
+}
 
 function calculateMatchScore(student: any, internship: any): number {
   if (student.role !== 'student') return 0;
@@ -38,31 +266,108 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     next();
   };
 
+  app.post(api.resume.extract.path, async (req, res) => {
+    try {
+      const { text } = api.resume.extract.input.parse(req.body);
+      const skills = extractSkillsFromText(text);
+      return res.json({ skills });
+    } catch (err) {
+      if (err instanceof z.ZodError) return res.status(400).json({ message: err.errors[0].message });
+      return res.status(500).json({ message: "Failed to extract skills" });
+    }
+  });
+
+  app.post(api.resume.extractFile.path, resumeUpload.single("resume"), async (req, res) => {
+    try {
+      const file = req.file;
+      if (!file) return res.status(400).json({ message: "Resume file is required" });
+
+      const ext = file.originalname.split(".").pop()?.toLowerCase() || "";
+      let text = "";
+
+      if (ext === "pdf") {
+        const parser = new PDFParse({ data: file.buffer });
+        const parsed = await parser.getText();
+        await parser.destroy();
+        text = parsed.text || "";
+      } else if (ext === "txt" || ext === "md") {
+        text = file.buffer.toString("utf-8");
+      } else {
+        return res.status(400).json({ message: "Only PDF or TXT resume files are supported" });
+      }
+
+      const skills = extractSkillsFromText(text);
+      return res.json({ skills });
+    } catch (err) {
+      return res.status(400).json({ message: "Failed to parse resume file" });
+    }
+  });
+
   app.post(api.auth.register.path, async (req, res) => {
     try {
       const input = api.auth.register.input.parse(req.body);
-      const existing = await storage.getUserByUsername(input.username);
+      const normalizedInput = {
+        ...input,
+        username: input.username.trim(),
+        email: input.email.trim().toLowerCase(),
+      };
+
+      const existing = await storage.getUserByUsername(normalizedInput.username);
       if (existing) return res.status(400).json({ message: "Username already exists" });
-      const user = await storage.createUser(input);
+      const existingEmail = await storage.getUserByEmail(normalizedInput.email);
+      if (existingEmail) return res.status(400).json({ message: "Email already exists" });
+      const user = await storage.createUser(normalizedInput);
       (req.session as any).userId = user.id;
       res.status(201).json(user);
     } catch (err) {
       if (err instanceof z.ZodError) return res.status(400).json({ message: err.errors[0].message });
-      res.status(500).json({ message: "Server error" });
+      const dbErr = err as { code?: string; message?: string };
+      if (dbErr.code === "23505") {
+        const detail = (dbErr.message || "").toLowerCase();
+        if (detail.includes("email")) return res.status(400).json({ message: "Email already exists" });
+        if (detail.includes("username")) return res.status(400).json({ message: "Username already exists" });
+        return res.status(400).json({ message: "User already exists" });
+      }
+      if (dbErr.code === "42P01") {
+        return res.status(500).json({
+          message: "Database tables are missing. Run: npm run db:push",
+        });
+      }
+      if (dbErr.code === "ECONNREFUSED") {
+        return res.status(500).json({
+          message: "Cannot connect to database. Ensure PostgreSQL is running.",
+        });
+      }
+      res.status(500).json({ message: dbErr.message || "Server error" });
     }
   });
 
   app.post(api.auth.login.path, async (req, res) => {
     try {
       const input = api.auth.login.input.parse(req.body);
-      const user = await storage.getUserByUsername(input.username);
+      const normalizedEmail = input.email.trim().toLowerCase();
+      const user = await storage.getUserByEmail(normalizedEmail);
       if (!user || user.password !== input.password) {
         return res.status(401).json({ message: "Invalid credentials" });
       }
       (req.session as any).userId = user.id;
       res.json(user);
     } catch (err) {
-      res.status(400).json({ message: "Invalid input" });
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({ message: err.errors[0].message });
+      }
+      const dbErr = err as { code?: string; message?: string };
+      if (dbErr.code === "42P01") {
+        return res.status(500).json({
+          message: "Database tables are missing. Run: npm run db:push",
+        });
+      }
+      if (dbErr.code === "ECONNREFUSED") {
+        return res.status(500).json({
+          message: "Cannot connect to database. Ensure PostgreSQL is running.",
+        });
+      }
+      return res.status(500).json({ message: dbErr.message || "Server error" });
     }
   });
 

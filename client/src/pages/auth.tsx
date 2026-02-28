@@ -10,11 +10,11 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { Loader2, Briefcase, GraduationCap } from "lucide-react";
+import { Loader2, Briefcase, GraduationCap, Upload } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
 const loginSchema = z.object({
-  username: z.string().min(1, "Username is required"),
+  email: z.string().email("Invalid email address"),
   password: z.string().min(1, "Password is required"),
 });
 type LoginInput = z.infer<typeof loginSchema>;
@@ -22,8 +22,9 @@ type LoginInput = z.infer<typeof loginSchema>;
 export default function AuthPage() {
   const [activeTab, setActiveTab] = useState<"login" | "register">("login");
   const [regRole, setRegRole] = useState<"student" | "company">("student");
+  const [resumeFile, setResumeFile] = useState<File | null>(null);
   
-  const { login, isLoggingIn, register, isRegistering } = useAuth();
+  const { login, isLoggingIn, register, isRegistering, extractResumeSkills, isExtractingResumeSkills } = useAuth();
 
   const loginForm = useForm<LoginInput>({ resolver: zodResolver(loginSchema) });
   const studentForm = useForm<StudentRegInput>({ 
@@ -38,6 +39,17 @@ export default function AuthPage() {
   const onLogin = (data: LoginInput) => login(data);
   const onStudentReg = (data: StudentRegInput) => register(data);
   const onCompanyReg = (data: CompanyRegInput) => register(data);
+  const onExtractSkills = async () => {
+    if (!resumeFile) return;
+    try {
+      const skills = await extractResumeSkills(resumeFile);
+      if (skills.length > 0) {
+        studentForm.setValue("skills", skills.join(", ") as any, { shouldValidate: true });
+      }
+    } catch {
+      // Error toast is handled in the hook mutation.
+    }
+  };
 
   return (
     <Layout>
@@ -73,9 +85,9 @@ export default function AuthPage() {
                 >
                   <form onSubmit={loginForm.handleSubmit(onLogin)} className="space-y-4 max-w-md mx-auto">
                     <div className="space-y-2">
-                      <Label>Username</Label>
-                      <Input {...loginForm.register("username")} className="bg-background" />
-                      {loginForm.formState.errors.username && <p className="text-sm text-destructive">{loginForm.formState.errors.username.message}</p>}
+                      <Label>Email</Label>
+                      <Input type="email" {...loginForm.register("email")} className="bg-background" />
+                      {loginForm.formState.errors.email && <p className="text-sm text-destructive">{loginForm.formState.errors.email.message}</p>}
                     </div>
                     <div className="space-y-2">
                       <Label>Password</Label>
@@ -150,6 +162,30 @@ export default function AuthPage() {
                         <div className="space-y-2 md:col-span-2">
                           <Label>Skills (comma separated)</Label>
                           <Input {...studentForm.register("skills")} placeholder="React, Python, SQL" className="bg-background" />
+                        </div>
+                        <div className="space-y-2 md:col-span-2">
+                          <Label>Upload Resume (optional)</Label>
+                          <div className="flex flex-col sm:flex-row gap-2">
+                            <Input
+                              type="file"
+                              accept=".pdf,.txt,.md"
+                              onChange={(e) => setResumeFile(e.target.files?.[0] || null)}
+                              className="bg-background"
+                            />
+                            <Button
+                              type="button"
+                              variant="outline"
+                              onClick={onExtractSkills}
+                              disabled={!resumeFile || isExtractingResumeSkills}
+                              className="sm:w-auto w-full"
+                            >
+                              {isExtractingResumeSkills ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                              <span className="ml-2">Extract Skills</span>
+                            </Button>
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            Upload PDF or TXT resume for skill extraction.
+                          </p>
                         </div>
                         <div className="space-y-2">
                           <Label>Expected Stipend (Monthly)</Label>

@@ -8,7 +8,7 @@ export const users = pgTable("users", {
   password: text("password").notNull(),
   role: text("role").notNull().default('student'),
   name: text("name").notNull(),
-  email: text("email").notNull(),
+  email: text("email").notNull().unique(),
   
   // Student fields
   skills: text("skills").array(),
@@ -61,7 +61,7 @@ export type Application = typeof applications.$inferSelect;
 export type InsertApplication = z.infer<typeof insertApplicationSchema>;
 
 export const loginSchema = z.object({
-  username: z.string(),
+  email: z.string().email("Invalid email address"),
   password: z.string(),
 });
 export type LoginInput = z.infer<typeof loginSchema>;
