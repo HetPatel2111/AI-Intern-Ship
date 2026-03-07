@@ -7,15 +7,28 @@ import { useToast } from "@/hooks/use-toast";
 type ApplicationWithDetails = Application & { 
   internship?: Internship; 
   student?: User;
+  company?: User;
 };
 
-export function useApplications() {
+type UseApplicationsOptions = {
+  refetchIntervalMs?: number | false;
+  enabled?: boolean;
+};
+
+export function useApplications(options?: UseApplicationsOptions) {
+  const refetchIntervalMs = options?.refetchIntervalMs ?? false;
+  const enabled = options?.enabled ?? true;
+
   return useQuery({
     queryKey: [api.applications.list.path],
     queryFn: async () => {
       const res = await apiRequest("GET", api.applications.list.path);
       return res.json() as Promise<ApplicationWithDetails[]>;
-    }
+    },
+    enabled,
+    refetchInterval: refetchIntervalMs,
+    refetchIntervalInBackground: false,
+    staleTime: 30_000,
   });
 }
 
@@ -54,5 +67,26 @@ export function useUpdateApplicationStatus() {
     onError: (error: Error) => {
       toast({ title: "Failed to update status", description: error.message, variant: "destructive" });
     }
+  });
+}
+
+export function useCancelApplication() {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  return useMutation({
+    mutationFn: async (id: number) => {
+      const res = await apiRequest("DELETE", `/api/applications/${id}`);
+      return res.json() as Promise<{ message: string }>;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [api.applications.list.path] });
+      queryClient.invalidateQueries({ queryKey: [api.internships.list.path] });
+      queryClient.invalidateQueries({ queryKey: ["recommendations"] });
+      toast({ title: "Application cancelled" });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Cancel failed", description: error.message, variant: "destructive" });
+    },
   });
 }

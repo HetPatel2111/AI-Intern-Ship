@@ -1,0 +1,18 @@
+Sample Users (Seeded)
+=====================
+
+Password for all sample users: 123456789
+
+Company Accounts (login with email)
+-----------------------------------
+1. hr@innovatelabs.ai
+2. careers@cloudbridge.io
+3. talent@finpulse.in
+4. jobs@designhive.studio
+5. hr@cybernest.security
+
+Student Accounts (login with email)
+-----------------------------------
+1. rahul.student1@gmail.com
+2. aisha.student2@gmail.com
+3. vivek.student3@gmail.com

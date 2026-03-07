@@ -3,6 +3,8 @@ import { Button } from "@/components/ui/button";
 import { Link } from "wouter";
 import { ArrowRight, CheckCircle2, Sparkles, Building2, GraduationCap } from "lucide-react";
 import { motion } from "framer-motion";
+import { HomeOutcomes } from "@/components/home-outcomes";
+import pmPhoto from "../../assets/PM_photo-removebg-preview.png";
 
 export default function Home() {
   return (
@@ -59,6 +61,33 @@ export default function Home() {
             </motion.div>
           </div>
 
+          <motion.div
+            initial={{ opacity: 0, y: 30 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.45 }}
+            className="mt-16 max-w-5xl mx-auto rounded-3xl border border-border/50 bg-gradient-to-r from-primary/5 via-background to-accent/10 p-6 md:p-10"
+          >
+            <div className="grid md:grid-cols-[1.4fr_1fr] gap-6 items-center">
+              <div>
+                <p className="text-xs font-semibold tracking-wider text-primary uppercase mb-2">PM Internship Initiative</p>
+                <h2 className="text-2xl md:text-3xl font-display font-bold leading-tight">
+                  Empowering Youth Through Practical Industry Experience
+                </h2>
+                <p className="text-muted-foreground mt-3 leading-relaxed">
+                  This platform supports internship opportunities that help students build real-world skills,
+                  gain confidence, and contribute to the nation&apos;s growth through innovation and work readiness.
+                </p>
+              </div>
+              <div className="flex justify-center md:justify-end">
+                <img
+                  src={pmPhoto}
+                  alt="Honourable Prime Minister"
+                  className="w-[220px] md:w-[280px] object-contain drop-shadow-[0_20px_30px_rgba(0,0,0,0.18)]"
+                />
+              </div>
+            </div>
+          </motion.div>
+
           {/* Feature highlights */}
           <motion.div 
             initial={{ opacity: 0, y: 40 }}
@@ -92,6 +121,8 @@ export default function Home() {
               </div>
             ))}
           </motion.div>
+
+          <HomeOutcomes />
         </div>
       </div>
     </Layout>

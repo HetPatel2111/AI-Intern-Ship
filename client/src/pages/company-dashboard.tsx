@@ -17,8 +17,11 @@ import type { User } from "@shared/schema";
 import { formatDistanceToNow } from "date-fns";
 
 export default function CompanyDashboard({ user }: { user: User }) {
+  const [activeTab, setActiveTab] = useState<"postings" | "applications">("postings");
   const { data: allInternships, isLoading: isLoadingInt } = useInternships();
-  const { data: allApplications, isLoading: isLoadingApps } = useApplications();
+  const { data: allApplications, isLoading: isLoadingApps } = useApplications({
+    refetchIntervalMs: activeTab === "applications" ? 15_000 : false,
+  });
   const createMutation = useCreateInternship();
   const updateStatusMutation = useUpdateApplicationStatus();
   
@@ -121,7 +124,7 @@ export default function CompanyDashboard({ user }: { user: User }) {
         </Dialog>
       </div>
 
-      <Tabs defaultValue="postings" className="w-full">
+      <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as "postings" | "applications")} className="w-full">
         <TabsList className="mb-6 bg-muted/50 p-1">
           <TabsTrigger value="postings" className="rounded-md gap-2">
             <Building className="w-4 h-4" /> My Postings

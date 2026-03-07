@@ -20,6 +20,7 @@ export interface IStorage {
   getApplicationsByInternship(internshipId: number): Promise<(Application & { internship?: Internship, student?: User })[]>;
   createApplication(application: InsertApplication): Promise<Application>;
   updateApplicationStatus(id: number, status: string): Promise<Application>;
+  deleteApplication(id: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -113,6 +114,10 @@ export class DatabaseStorage implements IStorage {
   async updateApplicationStatus(id: number, status: string): Promise<Application> {
     const [app] = await db.update(applications).set({ status }).where(eq(applications.id, id)).returning();
     return app;
+  }
+
+  async deleteApplication(id: number): Promise<void> {
+    await db.delete(applications).where(eq(applications.id, id));
   }
 }
 

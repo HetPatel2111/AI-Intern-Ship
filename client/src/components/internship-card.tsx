@@ -1,6 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { MapPin, Clock, Banknote, Building, Zap } from "lucide-react";
+import { MapPin, Clock, Banknote, Building, Zap, Users, TrendingUp } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import type { Internship } from "@shared/schema";
 import { motion } from "framer-motion";
@@ -11,9 +11,14 @@ interface InternshipCardProps {
   isApplying?: boolean;
   actionText?: string;
   hideAction?: boolean;
+  skillGap?: {
+    totalRequired: number;
+    missingCount: number;
+    missingSkills: string[];
+  };
 }
 
-export function InternshipCard({ internship, onApply, isApplying, actionText = "Apply Now", hideAction = false }: InternshipCardProps) {
+export function InternshipCard({ internship, onApply, isApplying, actionText = "Apply Now", hideAction = false, skillGap }: InternshipCardProps) {
   
   // Visual indicator for match score
   const getMatchColor = (score: number) => {
@@ -78,6 +83,14 @@ export function InternshipCard({ internship, onApply, isApplying, actionText = "
             <Clock className="w-4 h-4 text-blue-500" />
             <span>{internship.duration} Months</span>
           </div>
+          <div className="flex items-center gap-2">
+            <Users className="w-4 h-4 text-violet-500" />
+            <span>{internship.maxInterns} Intern{internship.maxInterns > 1 ? "s" : ""}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Clock className="w-4 h-4 text-indigo-500" />
+            <span>Live {internship.publishDurationDays} Days</span>
+          </div>
         </div>
 
         <div className="flex flex-wrap gap-1.5">
@@ -92,6 +105,37 @@ export function InternshipCard({ internship, onApply, isApplying, actionText = "
             </Badge>
           )}
         </div>
+
+        {skillGap && (
+          <div className="rounded-xl border border-border/60 bg-background p-3">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1">
+                <TrendingUp className="w-3.5 h-3.5" /> Skill Gap
+              </span>
+              <span
+                className={`text-xs font-semibold px-2 py-1 rounded-md ${
+                  skillGap.missingCount === 0
+                    ? "bg-emerald-100 text-emerald-800"
+                    : "bg-amber-100 text-amber-800"
+                }`}
+              >
+                {skillGap.missingCount}/{skillGap.totalRequired || 0}
+              </span>
+            </div>
+            {skillGap.totalRequired > 0 ? (
+              skillGap.missingCount === 0 ? (
+                <p className="text-xs text-emerald-700">Great fit. No missing required skills.</p>
+              ) : (
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Missing: {skillGap.missingSkills.slice(0, 6).join(", ")}
+                  {skillGap.missingSkills.length > 6 ? ` +${skillGap.missingSkills.length - 6} more` : ""}
+                </p>
+              )
+            ) : (
+              <p className="text-xs text-muted-foreground">Required skills not available for this internship.</p>
+            )}
+          </div>
+        )}
 
         <div className="flex items-center justify-between pt-2">
           <span className="text-xs text-muted-foreground">

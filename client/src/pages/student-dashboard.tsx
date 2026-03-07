@@ -1,18 +1,22 @@
 import { useState } from "react";
 import { useRecommendedInternships } from "@/hooks/use-internships";
-import { useApplications, useCreateApplication } from "@/hooks/use-applications";
+import { useApplications, useCreateApplication, useCancelApplication } from "@/hooks/use-applications";
 import { InternshipCard } from "@/components/internship-card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, Inbox, Briefcase, FileCheck, XCircle, Clock } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Loader2, Inbox, Briefcase, FileCheck, XCircle, Clock, PauseCircle } from "lucide-react";
 import type { User } from "@shared/schema";
 import { formatDistanceToNow } from "date-fns";
 
 export default function StudentDashboard({ user }: { user: User }) {
   const { data: recommendations, isLoading: isLoadingRecs } = useRecommendedInternships(user.id);
-  const { data: applications, isLoading: isLoadingApps } = useApplications();
+  const { data: applications, isLoading: isLoadingApps } = useApplications({ refetchIntervalMs: false });
   const applyMutation = useCreateApplication();
+  const cancelMutation = useCancelApplication();
   const [applyingTo, setApplyingTo] = useState<number | null>(null);
+  const [cancellingId, setCancellingId] = useState<number | null>(null);
 
   // Filter applications for current student
   const myApplications = applications?.filter(app => app.studentId === user.id) || [];
@@ -26,10 +30,49 @@ export default function StudentDashboard({ user }: { user: User }) {
     );
   };
 
+  const handleCancel = (applicationId: number) => {
+    setCancellingId(applicationId);
+    cancelMutation.mutate(applicationId, {
+      onSettled: () => setCancellingId(null),
+    });
+  };
+
+  const inferSkillsFromText = (text: string) => {
+    const normalized = text.toLowerCase();
+    const skillHints = [
+      "react", "typescript", "javascript", "node.js", "node", "express", "python",
+      "sql", "postgresql", "mongodb", "figma", "html", "css", "tailwind", "power bi",
+      "pandas", "machine learning", "aws", "docker", "git"
+    ];
+    return skillHints
+      .filter((hint) => normalized.includes(hint))
+      .map((hint) => (hint === "node" ? "Node.js" : hint.replace(/\b\w/g, (c) => c.toUpperCase())));
+  };
+
+  const getSkillGap = (app: { internship?: { skills?: string[]; title?: string; description?: string; domain?: string } }) => {
+    const requiredSkills =
+      app.internship?.skills && app.internship.skills.length > 0
+        ? app.internship.skills
+        : inferSkillsFromText(
+            `${app.internship?.title || ""} ${app.internship?.description || ""} ${app.internship?.domain || ""}`,
+          );
+
+    const studentSkills = new Set((user.skills || []).map((skill) => skill.toLowerCase().trim()));
+    const missingSkills = requiredSkills.filter(
+      (skill) => !studentSkills.has(skill.toLowerCase().trim()),
+    );
+    return {
+      totalRequired: requiredSkills.length,
+      missingCount: missingSkills.length,
+      missingSkills,
+    };
+  };
+
   const getStatusIcon = (status: string) => {
     switch(status) {
       case 'accepted': return <FileCheck className="w-4 h-4 text-emerald-500" />;
       case 'rejected': return <XCircle className="w-4 h-4 text-red-500" />;
+      case 'suspended': return <PauseCircle className="w-4 h-4 text-slate-500" />;
       default: return <Clock className="w-4 h-4 text-amber-500" />;
     }
   };
@@ -38,6 +81,7 @@ export default function StudentDashboard({ user }: { user: User }) {
     switch(status) {
       case 'accepted': return <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-200 border-none">Accepted</Badge>;
       case 'rejected': return <Badge className="bg-red-100 text-red-800 hover:bg-red-200 border-none">Rejected</Badge>;
+      case 'suspended': return <Badge className="bg-slate-100 text-slate-800 hover:bg-slate-200 border-none">Suspended</Badge>;
       default: return <Badge variant="secondary" className="bg-amber-100 text-amber-800 hover:bg-amber-200 border-none">Pending</Badge>;
     }
   };
@@ -75,14 +119,16 @@ export default function StudentDashboard({ user }: { user: User }) {
             <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
               {recommendations.map(internship => {
                 const hasApplied = appliedInternshipIds.has(internship.id);
+                const gap = getSkillGap({ internship });
                 return (
-                  <InternshipCard 
-                    key={internship.id} 
-                    internship={internship} 
+                  <InternshipCard
+                    key={internship.id}
+                    internship={internship}
                     actionText={hasApplied ? "Applied" : "Apply Now"}
                     isApplying={applyingTo === internship.id}
                     hideAction={hasApplied}
                     onApply={() => handleApply(internship.id, internship.matchScore)}
+                    skillGap={gap}
                   />
                 );
               })}
@@ -114,10 +160,53 @@ export default function StudentDashboard({ user }: { user: User }) {
                     </div>
                   </div>
                   <div className="flex flex-col items-end gap-2">
-                    {getStatusBadge(app.status)}
+                    <div className="flex items-center gap-2">
+                      {getStatusIcon(app.status)}
+                      {getStatusBadge(app.status)}
+                    </div>
                     <span className="text-xs font-medium text-muted-foreground bg-muted/50 px-2 py-1 rounded-md">
                       Match Score: {app.matchScore}%
                     </span>
+                    <Dialog>
+                      <DialogTrigger asChild>
+                        <Button size="sm" variant="secondary">View Details</Button>
+                      </DialogTrigger>
+                      <DialogContent className="sm:max-w-[560px]">
+                        <DialogHeader>
+                          <DialogTitle>Application Details</DialogTitle>
+                        </DialogHeader>
+                        <div className="space-y-4 text-sm">
+                          <div className="p-3 rounded-lg border border-border/60 bg-muted/20">
+                            <p className="font-semibold text-base">{app.internship?.title || "Internship"}</p>
+                            <p className="text-muted-foreground mt-1">{app.internship?.description || "-"}</p>
+                          </div>
+                          <div>
+                            <p><span className="font-medium">Company:</span> {app.company?.companyName || app.company?.name || "N/A"}</p>
+                            <p><span className="font-medium">Company Email:</span> {app.company?.email || "N/A"}</p>
+                            <p><span className="font-medium">Company Description:</span> {app.company?.companyDescription || "N/A"}</p>
+                          </div>
+                          <div className="grid grid-cols-2 gap-3">
+                            <p><span className="font-medium">Domain:</span> {app.internship?.domain || "N/A"}</p>
+                            <p><span className="font-medium">Location:</span> {app.internship?.location || "N/A"}</p>
+                            <p><span className="font-medium">Stipend:</span> {app.internship?.stipend ?? "N/A"}</p>
+                            <p><span className="font-medium">Duration:</span> {app.internship?.duration ?? "N/A"} months</p>
+                            <p><span className="font-medium">Status:</span> <span className="capitalize">{app.status}</span></p>
+                            <p><span className="font-medium">Match Score:</span> {app.matchScore}%</p>
+                          </div>
+                        </div>
+                      </DialogContent>
+                    </Dialog>
+                    {(app.status === "pending" || app.status === "suspended") && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleCancel(app.id)}
+                        disabled={cancellingId === app.id}
+                        className="mt-1"
+                      >
+                        {cancellingId === app.id ? "Cancelling..." : "Cancel Application"}
+                      </Button>
+                    )}
                   </div>
                 </div>
               ))}

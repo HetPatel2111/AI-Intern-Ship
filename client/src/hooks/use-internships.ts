@@ -13,6 +13,8 @@ export const internshipFormSchema = z.object({
   location: z.string().min(2, "Location required"),
   stipend: z.coerce.number().min(0, "Cannot be negative"),
   duration: z.coerce.number().min(1, "Minimum 1 month"),
+  publishDurationDays: z.coerce.number().min(1, "Minimum 1 day").max(365, "Maximum 365 days"),
+  maxInterns: z.coerce.number().min(1, "At least 1 intern required").max(100, "Maximum 100 interns"),
   experienceLevel: z.enum(['beginner', 'intermediate', 'advanced']),
   skills: z.string().transform((val) => val.split(',').map(s => s.trim()).filter(Boolean)),
 });

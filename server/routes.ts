@@ -65,6 +65,23 @@ const SKILL_PATTERNS: SkillPattern[] = [
   { skill: "Power BI", aliases: ["power bi", "powerbi"] },
   { skill: "Tableau", aliases: ["tableau"] },
   { skill: "Figma", aliases: ["figma"] },
+  { skill: "Chemical Engineering", aliases: ["chemical engineering", "chem eng", "chemical process"] },
+  { skill: "Petrochemical Operations", aliases: ["petrochemical", "petrochemicals", "petrochemical operations", "petro chemical"] },
+  { skill: "Process Engineering", aliases: ["process engineering", "process design", "process operations"] },
+  { skill: "Process Safety", aliases: ["process safety", "psm", "hazop"] },
+  { skill: "Quality Control", aliases: ["quality control", "qc"] },
+  { skill: "Quality Assurance", aliases: ["quality assurance", "qa"] },
+  { skill: "Laboratory Testing", aliases: ["laboratory testing", "lab testing", "lab analysis"] },
+  { skill: "Production Planning", aliases: ["production planning", "production scheduling"] },
+  { skill: "Operations", aliases: ["operations", "operations management"] },
+  { skill: "Supply Chain", aliases: ["supply chain", "supply chain management", "scm"] },
+  { skill: "Logistics", aliases: ["logistics", "inventory", "warehouse operations"] },
+  { skill: "Procurement", aliases: ["procurement", "sourcing", "vendor management"] },
+  { skill: "Regulatory Compliance", aliases: ["regulatory compliance", "compliance", "sop"] },
+  { skill: "Environment Health Safety", aliases: ["ehs", "hse", "environment health safety", "environment, health and safety"] },
+  { skill: "Finance", aliases: ["finance", "financial analysis"] },
+  { skill: "Banking", aliases: ["banking", "retail banking", "credit analysis"] },
+  { skill: "Insurance", aliases: ["insurance", "underwriting", "claims processing"] },
 ];
 
 const TECH_SKILL_HINTS = [
@@ -80,6 +97,13 @@ const TECH_SKILL_HINTS = [
   "jest", "cypress", "playwright", "selenium", "pytest", "junit",
   "pandas", "numpy", "scikit", "sklearn", "tensorflow", "pytorch",
   "nlp", "machine learning", "ml", "ai", "llm", "langchain", "power bi", "tableau"
+];
+
+const NON_TECH_SKILL_HINTS = [
+  "chemical", "petrochemical", "process", "quality", "laboratory", "lab", "production",
+  "operations", "supply chain", "scm", "logistics", "inventory", "procurement",
+  "sourcing", "vendor", "compliance", "regulatory", "ehs", "hse", "safety",
+  "finance", "banking", "insurance", "claims", "underwriting"
 ];
 
 const NON_SKILL_TOKENS = new Set([
@@ -168,7 +192,11 @@ function looksLikeTechSkill(token: string): boolean {
     return false;
   }
 
+  if (SKILL_PATTERNS.some(({ aliases }) => aliases.some((alias) => alias.toLowerCase() === normalized))) {
+    return true;
+  }
   if (TECH_SKILL_HINTS.some((hint) => normalized.includes(hint))) return true;
+  if (NON_TECH_SKILL_HINTS.some((hint) => normalized.includes(hint))) return true;
   return false;
 }
 
@@ -249,6 +277,39 @@ function calculateMatchScore(student: any, internship: any): number {
   if (student.expectedStipend !== null && student.expectedStipend <= internship.stipend) score += 10;
   if (student.experienceLevel === internship.experienceLevel) score += 10;
   return Math.min(Math.round(score), 100);
+}
+
+function normalizeDomain(value?: string | null): string {
+  return (value || "").toLowerCase().trim();
+}
+
+function domainTokens(value?: string | null): string[] {
+  return normalizeDomain(value)
+    .split(/[^a-z0-9]+/g)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 3);
+}
+
+function isRoleSpecificInternship(student: any, internship: any): boolean {
+  const studentDomain = normalizeDomain(student?.domain);
+  const internshipDomain = normalizeDomain(internship?.domain);
+  const internshipTitle = normalizeDomain(internship?.title);
+
+  if (!studentDomain) return true;
+
+  if (
+    internshipDomain === studentDomain ||
+    internshipDomain.includes(studentDomain) ||
+    studentDomain.includes(internshipDomain)
+  ) {
+    return true;
+  }
+
+  const studentTokens = domainTokens(studentDomain);
+  if (studentTokens.length === 0) return false;
+
+  const internshipText = `${internshipDomain} ${internshipTitle}`;
+  return studentTokens.some((token) => internshipText.includes(token));
 }
 
 export async function registerRoutes(httpServer: Server, app: Express): Promise<Server> {
@@ -444,7 +505,12 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     if (!student || student.role !== 'student') return res.status(404).json({ message: "Student not found" });
 
     const allInternships = await storage.getInternships();
-    const scored = allInternships.map(internship => ({
+    const strictMatches = allInternships.filter((internship) =>
+      isRoleSpecificInternship(student, internship),
+    );
+    const candidateInternships = strictMatches.length > 0 ? strictMatches : allInternships;
+
+    const scored = candidateInternships.map(internship => ({
       ...internship,
       matchScore: calculateMatchScore(student, internship)
     })).sort((a, b) => b.matchScore - a.matchScore);
